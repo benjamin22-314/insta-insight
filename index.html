@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c1220">
+<meta name="description" content="A calm feed of mindfulness, gratitude and gentle humor. Scroll slowly.">
+<title>Still Scroll</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Still Scroll">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; overscroll-behavior-y:none; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    background:#0c1220; color:#f2f4fb; overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  button { font-family:inherit; border:none; background:none; color:inherit; cursor:pointer; }
+
+  /* ---------- layout shell ---------- */
+  #app { height:100dvh; display:flex; flex-direction:column; }
+  main { flex:1; position:relative; overflow:hidden; }
+
+  /* ---------- top bar ---------- */
+  #topbar {
+    position:absolute; top:0; left:0; right:0; z-index:20;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background:linear-gradient(to bottom, rgba(8,12,24,.55), transparent);
+    pointer-events:none;
+  }
+  #topbar > * { pointer-events:auto; }
+  .brand { font-weight:700; font-size:18px; letter-spacing:.3px; display:flex; align-items:center; gap:8px; }
+  .brand svg { width:26px; height:26px; border-radius:8px; }
+  .topbtns { display:flex; gap:8px; }
+  .chipbtn {
+    display:flex; align-items:center; gap:6px;
+    background:rgba(255,255,255,.14); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    border-radius:999px; padding:8px 14px; font-size:13px; font-weight:600; color:#fff;
+    min-height:38px;
+  }
+  .chipbtn:active { transform:scale(.95); }
+
+  /* ---------- feed ---------- */
+  #feed {
+    height:100%; overflow-y:auto; scroll-snap-type:y mandatory;
+    scrollbar-width:none;
+  }
+  #feed::-webkit-scrollbar { display:none; }
+  .card {
+    position:relative; height:100%; scroll-snap-align:start; scroll-snap-stop:always;
+    overflow:hidden; display:flex; align-items:center; justify-content:center;
+  }
+  .card .art { position:absolute; inset:0; }
+  .card .art svg { width:100%; height:100%; display:block; }
+  .card .scrim {
+    position:absolute; inset:0;
+    background:linear-gradient(to bottom, rgba(8,12,24,.30) 0%, rgba(8,12,24,.12) 35%, rgba(8,12,24,.55) 100%);
+  }
+  .card .content {
+    position:relative; z-index:2; width:100%; max-width:520px;
+    padding:0 28px 0 24px; padding-right:86px;
+  }
+  .kind {
+    display:inline-block; font-size:11px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase;
+    padding:6px 12px; border-radius:999px; margin-bottom:16px;
+    background:rgba(255,255,255,.16); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+  }
+  .cardtext { font-size:24px; line-height:1.42; font-weight:500; text-shadow:0 1px 12px rgba(0,0,0,.35); text-wrap:pretty; }
+  .cardtext.long { font-size:19px; }
+  .cardtext.xlong { font-size:17px; }
+  .author { margin-top:14px; font-size:15px; opacity:.85; font-style:italic; }
+
+  /* right-hand action rail */
+  .rail {
+    position:absolute; right:10px; bottom:calc(26px + env(safe-area-inset-bottom));
+    z-index:3; display:flex; flex-direction:column; gap:18px; align-items:center;
+  }
+  .railbtn {
+    width:52px; height:52px; border-radius:50%;
+    background:rgba(255,255,255,.14); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    display:flex; align-items:center; justify-content:center;
+    transition:transform .15s;
+  }
+  .railbtn:active { transform:scale(.88); }
+  .railbtn svg { width:26px; height:26px; fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .railbtn.hearted svg { fill:#ff5f7e; stroke:#ff5f7e; }
+  .railbtn.hearted { animation:heartpop .35s ease; }
+  @keyframes heartpop { 0%{transform:scale(1)} 40%{transform:scale(1.35)} 100%{transform:scale(1)} }
+
+  /* big heart on double-tap */
+  .bigheart {
+    position:absolute; z-index:5; width:110px; height:110px; pointer-events:none;
+    left:50%; top:50%; transform:translate(-50%,-50%) scale(0);
+    animation:bigheart .8s ease forwards;
+  }
+  .bigheart svg { width:100%; height:100%; fill:#ff5f7e; filter:drop-shadow(0 4px 18px rgba(255,95,126,.6)); }
+  @keyframes bigheart {
+    0% { transform:translate(-50%,-50%) scale(0); opacity:0; }
+    25% { transform:translate(-50%,-50%) scale(1.15); opacity:1; }
+    55% { transform:translate(-50%,-50%) scale(1); opacity:1; }
+    100% { transform:translate(-50%,-52%) scale(1); opacity:0; }
+  }
+
+  /* swipe hint */
+  .hint { position:absolute; bottom:calc(18px + env(safe-area-inset-bottom)); left:0; right:0; z-index:3;
+    text-align:center; font-size:13px; opacity:.8; animation:floaty 2s ease-in-out infinite; pointer-events:none; }
+  @keyframes floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
+
+  /* ---------- breathe card ---------- */
+  .breathwrap { display:flex; flex-direction:column; align-items:center; gap:26px; }
+  .bcircle-outer { width:210px; height:210px; display:flex; align-items:center; justify-content:center; position:relative; }
+  .bcircle {
+    width:120px; height:120px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, rgba(255,255,255,.85), rgba(255,255,255,.25));
+    box-shadow:0 0 60px 10px rgba(255,255,255,.25);
+    transform:scale(.65);
+  }
+  .bring { position:absolute; inset:0; border:2px solid rgba(255,255,255,.35); border-radius:50%; }
+  .bphase { font-size:20px; font-weight:600; min-height:28px; letter-spacing:.5px; }
+  .bstart {
+    background:rgba(255,255,255,.92); color:#1a2340; font-weight:700; font-size:16px;
+    padding:14px 34px; border-radius:999px; min-height:48px;
+  }
+  .bstart:active { transform:scale(.96); }
+
+  /* ---------- bottom nav ---------- */
+  nav {
+    display:flex; z-index:30; background:rgba(10,15,28,.92);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-top:1px solid rgba(255,255,255,.08);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  nav button {
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:3px;
+    padding:10px 0 8px; font-size:11px; font-weight:600; color:#8a93ad; min-height:56px;
+  }
+  nav button svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  nav button.active { color:#ffb07c; }
+  nav button:active { transform:scale(.94); }
+
+  /* ---------- hearted view ---------- */
+  #hearted {
+    position:absolute; inset:0; z-index:10; background:#0c1220;
+    overflow-y:auto; display:none;
+    padding:calc(64px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  #hearted.show { display:block; }
+  #hearted h2 { font-size:22px; margin-bottom:4px; }
+  #hearted .sub { color:#8a93ad; font-size:14px; margin-bottom:18px; }
+  .hcard {
+    background:#161e33; border-radius:18px; padding:16px 16px 12px; margin-bottom:12px;
+    border-left:4px solid var(--kc, #ffb07c);
+    animation:fadein .25s ease;
+  }
+  @keyframes fadein { from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none} }
+  .hcard .htext { font-size:15px; line-height:1.5; }
+  .hcard .hauthor { font-size:13px; opacity:.7; font-style:italic; margin-top:6px; }
+  .hcard .hrow { display:flex; align-items:center; justify-content:space-between; margin-top:10px; }
+  .hkind { font-size:10px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; color:var(--kc,#ffb07c); }
+  .hbtns { display:flex; gap:4px; }
+  .hbtns button { padding:10px; border-radius:12px; color:#8a93ad; min-width:42px; min-height:42px; }
+  .hbtns button:active { background:rgba(255,255,255,.08); }
+  .hbtns svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .empty { text-align:center; padding:60px 30px; color:#8a93ad; }
+  .empty .big { font-size:52px; margin-bottom:14px; }
+  .empty p { font-size:15px; line-height:1.5; }
+
+  /* ---------- toast ---------- */
+  #toast {
+    position:fixed; left:50%; bottom:calc(86px + env(safe-area-inset-bottom));
+    transform:translateX(-50%) translateY(20px); z-index:100;
+    background:#242e4d; color:#fff; padding:12px 18px; border-radius:14px;
+    font-size:14px; font-weight:500; box-shadow:0 8px 30px rgba(0,0,0,.45);
+    opacity:0; pointer-events:none; transition:all .25s ease;
+    display:flex; align-items:center; gap:14px; max-width:88vw;
+  }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto; }
+  #toast button { color:#ffb07c; font-weight:700; font-size:14px; padding:4px 6px; }
+
+  /* ---------- modal (iOS install) ---------- */
+  #modal {
+    position:fixed; inset:0; z-index:200; display:none;
+    align-items:flex-end; justify-content:center;
+    background:rgba(5,8,16,.6); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
+  }
+  #modal.show { display:flex; }
+  .sheet {
+    background:#161e33; width:100%; max-width:520px;
+    border-radius:24px 24px 0 0; padding:26px 24px calc(30px + env(safe-area-inset-bottom));
+    animation:sheetup .3s ease;
+  }
+  @keyframes sheetup { from{transform:translateY(60px); opacity:0} to{transform:none; opacity:1} }
+  .sheet h3 { font-size:20px; margin-bottom:16px; }
+  .sheet ol { list-style:none; display:flex; flex-direction:column; gap:14px; margin-bottom:22px; }
+  .sheet li { display:flex; gap:12px; align-items:center; font-size:15px; line-height:1.45; color:#cdd4e6; }
+  .stepnum {
+    flex:0 0 30px; width:30px; height:30px; border-radius:50%; background:#242e4d;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; color:#ffb07c;
+  }
+  .sheet .close {
+    width:100%; background:#242e4d; color:#fff; font-weight:700; font-size:16px;
+    padding:15px; border-radius:16px; min-height:50px;
+  }
+  .shareicon { display:inline-block; vertical-align:-3px; }
+  .shareicon svg { width:18px; height:18px; fill:none; stroke:#4da3ff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+  @media (min-width:700px) {
+    .cardtext { font-size:27px; } .cardtext.long { font-size:22px; } .cardtext.xlong { font-size:19px; }
+    #hearted { padding-left:max(16px, calc(50vw - 300px)); padding-right:max(16px, calc(50vw - 300px)); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <main>
+    <div id="feed"></div>
+    <section id="hearted" aria-label="Hearted"></section>
+    <div id="topbar">
+      <div class="brand">
+        <svg viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#1a2340"/><circle cx="24" cy="19" r="8.5" fill="#ffb07c"/><path d="M2 48 L17 28 L26 40 L34 30 L46 48 Z" fill="#2b3a63"/></svg>
+        Still Scroll
+      </div>
+      <div class="topbtns">
+        <button class="chipbtn" id="shuffleBtn" aria-label="Shuffle feed">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          Shuffle
+        </button>
+        <button class="chipbtn" id="installBtn" style="display:none">Add to phone</button>
+      </div>
+    </div>
+  </main>
+  <nav>
+    <button id="tabFeed" class="active" aria-label="Feed">
+      <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/></svg>
+      Feed
+    </button>
+    <button id="tabHearted" aria-label="Hearted">
+      <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+      Hearted
+    </button>
+  </nav>
+</div>
+
+<div id="toast" role="status"><span id="toastMsg"></span><button id="toastAction" style="display:none"></button></div>
+
+<div id="modal" aria-modal="true" role="dialog">
+  <div class="sheet">
+    <h3>Add Still Scroll to your phone</h3>
+    <ol>
+      <li><span class="stepnum">1</span><span>Tap the <span class="shareicon"><svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="M8 7l4-4 4 4"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg></span> <b>Share</b> button in Safari's toolbar</span></li>
+      <li><span class="stepnum">2</span><span>Scroll down and tap <b>Add to Home Screen</b></span></li>
+      <li><span class="stepnum">3</span><span>Tap <b>Add</b> — Still Scroll appears like a regular app</span></li>
+    </ol>
+    <button class="close" id="modalClose">Got it</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ============================================================
+   CONTENT — kinds: insight, gratitude, quote, light, practice
+   ids are stable; never reorder/renumber (hearts key off them)
+   ============================================================ */
+var CONTENT = [
+  /* ---------- insights ---------- */
+  {id:"i01",k:"insight",t:"There is a last time for everything. The last time you carry your child upstairs. The last time your parents pick you up. Nobody rings a bell when it happens. Be there for the ordinary times — one of them is the last one."},
+  {id:"i02",k:"insight",t:"Someday you'll miss today. You'll miss the noise, the mess, the people currently driving you crazy. You can miss it now, while it's still here. That's called gratitude."},
+  {id:"i03",k:"insight",t:"You get about four thousand weeks. That's not a threat — it's an invitation to stop spending them waiting for the good part."},
+  {id:"i04",k:"insight",t:"The people at your funeral won't remember your inbox. They'll remember how it felt to sit next to you."},
+  {id:"i05",k:"insight",t:"Right now, someone would give anything to have the boring Tuesday you're complaining about."},
+  {id:"i06",k:"insight",t:"Your child will only be this exact age for a few more weeks. That version of them is already leaving. Look up."},
+  {id:"i07",k:"insight",t:"You'll never be younger than you are right now. You'll also never again get to be this new at things. Both are gifts."},
+  {id:"i08",k:"insight",t:"Every person you love is a temporary arrangement of stardust who chose to spend some of their unrepeatable time with you. Astonishing, really."},
+  {id:"i09",k:"insight",t:"One day your phone will hold photos of people who are gone. It probably already does. Take the photo. Then put the phone down and look at the real thing."},
+  {id:"i10",k:"insight",t:"There was a day your parents put you down and never picked you up again. Nobody knew it at the time. This is why we practice paying attention."},
+  {id:"i11",k:"insight",t:"An average hug lasts three seconds. A twenty-second hug changes your body chemistry. You are allowed to hold on longer."},
+  {id:"i12",k:"insight",t:"You are living in the good old days of somebody's future memory. Possibly your own."},
+  {id:"i13",k:"insight",t:"If you knew this was your last ordinary evening at home, you'd notice the light on the kitchen wall. The light is there tonight, too."},
+  {id:"i14",k:"insight",t:"Worry is paying interest on a debt you may never owe."},
+  {id:"i15",k:"insight",t:"Most of what you were anxious about last year never happened. And you can't even remember most of what did."},
+  {id:"i16",k:"insight",t:"Your attention is the most valuable thing you own. Notice who and what you're spending it on — that's your actual life."},
+  {id:"i17",k:"insight",t:"When you're ninety, you won't wish you'd scrolled more. Except maybe this scroll. This one's allowed."},
+  {id:"i18",k:"insight",t:"Grief is love with nowhere to go — which means every ache you'll ever feel began as something wonderful."},
+  {id:"i19",k:"insight",t:"Somewhere, an old friend still tells stories about you. You crossed someone's mind this week. You are more loved than you can verify."},
+  {id:"i20",k:"insight",t:"Today, thousands of parents did the school run for the last time and didn't know it. Rituals end quietly. Honor the ones you're still inside."},
+  {id:"i21",k:"insight",t:"You don't remember days; you remember moments. Manufacture one today. It takes about ninety seconds of full attention."},
+  {id:"i22",k:"insight",t:"The dishes mean people ate at your table. The laundry means bodies you love are warm. The mess is evidence of a life."},
+  {id:"i23",k:"insight",t:"In a hundred years, someone may walk past where your house stood and never know your name. That's not sad — that's freedom. Do what matters to you."},
+  {id:"i24",k:"insight",t:"You can't step in the same river twice. You're not even the same you who read yesterday's news. Let old versions of yourself retire in peace."},
+  {id:"i25",k:"insight",t:"The last time you played make-believe as a child, you didn't know it was the last time. Play didn't leave. You just got busy. It's still available."},
+  {id:"i26",k:"insight",t:"Your heart has been beating without your help since before you were born. You are kept alive by something that asks for nothing but the occasional deep breath."},
+  {id:"i27",k:"insight",t:"Half the people you know are carrying something they'll never mention. The kindness you gave today landed somewhere deeper than you'll ever find out."},
+  {id:"i28",k:"insight",t:"One day you'll say, \"I used to live near that park and hardly ever went.\" Go this week."},
+  {id:"i29",k:"insight",t:"Your grandparents' entire youth is now a handful of photographs. Yours will be too, eventually. But right now it isn't a photograph — it's a Tuesday. Use it."},
+  {id:"i30",k:"insight",t:"Someday this phone will sit obsolete in a drawer. The person in the next room will never be obsolete. Priorities sort themselves when you zoom out."},
+  {id:"i31",k:"insight",t:"Nobody has ever relaxed by being told to relax. But shoulders drop when noticed. Notice yours now. There they go."},
+  {id:"i32",k:"insight",t:"Everything you've ever survived, you survived. You are undefeated on your worst days."},
+  {id:"i33",k:"insight",t:"Awe stretches time. That's why trips feel long and routines feel fast. You don't need a trip — you need to look at one ordinary thing like you've never seen it before."},
+  {id:"i34",k:"insight",t:"You'll forget most of today by Friday. Whatever you give full attention to is what gets saved. Choose your save file."},
+  {id:"i35",k:"insight",t:"A four-year-old asks around three hundred questions a day. Most adults ask almost none. Curiosity is a door out of autopilot. Ask one real question today."},
+  {id:"i36",k:"insight",t:"The sky has been putting on a free show twice a day for your whole life. Attendance is optional, and lately you haven't been going."},
+  {id:"i37",k:"insight",t:"People at the end of life rarely regret what they did. They regret the conversation they didn't have, the sorry they didn't say, the visit they kept postponing. Postponed things have deadlines you can't see."},
+  {id:"i38",k:"insight",t:"Some of your daily annoyances are someone else's prayers. Traffic means you have somewhere to go. A full inbox means you're needed. A snoring partner means you're not alone."},
+  {id:"i39",k:"insight",t:"There will be a last conversation with everyone you know, and it's impossible to know which one it is. Not a reason for fear — a reason to end every conversation kindly."},
+  {id:"i40",k:"insight",t:"When the kids interrupt you tonight, remember: one day the house will be quiet and clean, and you'd trade a great deal for one more interruption."},
+  {id:"i41",k:"insight",t:"You can't save time. You can only spend it. The question was never \"how do I find time?\" — it's \"what am I buying with it?\""},
+  {id:"i42",k:"insight",t:"The you from five years ago was quietly hoping for several things you have right now. Take a second to notice you're living inside an answered wish."},
+
+  /* ---------- gratitude ---------- */
+  {id:"g01",k:"gratitude",t:"Name three things your body did for you today without being thanked. Start with the breath you just took."},
+  {id:"g02",k:"gratitude",t:"Think of one person you never thanked properly. What did they do? Tonight might be a good night for a two-line message."},
+  {id:"g03",k:"gratitude",t:"Hot water on demand. Most humans who ever lived would call your morning shower a miracle. Tomorrow, enjoy it like one."},
+  {id:"g04",k:"gratitude",t:"Someone taught you to read. Because of them, these shapes just became a thought in your head. Silent thanks to that person."},
+  {id:"g05",k:"gratitude",t:"Pick something you use every day and trace it backward — the hands that made it, packed it, shipped it, sold it. Hundreds of strangers cooperated so your morning works."},
+  {id:"g06",k:"gratitude",t:"What's something you complained about this week that half the world would love to have?"},
+  {id:"g07",k:"gratitude",t:"Recall the best meal of your life. Who was there? Notice how it's rarely about the food."},
+  {id:"g08",k:"gratitude",t:"You survived every hard thing that happened before this sentence. Thank the past you who kept going."},
+  {id:"g09",k:"gratitude",t:"Somewhere there's a photo of you laughing at something you've completely forgotten. Joy leaves evidence. You've been happy more than you remember."},
+  {id:"g10",k:"gratitude",t:"Think of a smell that means home to you. Take a moment and visit it."},
+  {id:"g11",k:"gratitude",t:"Your bed. Tonight when you get in, actually feel it for ten seconds before reaching for anything. That's the whole practice."},
+  {id:"g12",k:"gratitude",t:"Who made you laugh hardest this year? A small \"remember when—\" text costs nothing and lands like a gift."},
+  {id:"g13",k:"gratitude",t:"Clean water from a tap. Kings and queens died wishing for what you sip absentmindedly."},
+  {id:"g14",k:"gratitude",t:"Name one thing on your daily route you'd miss if you moved away. Tomorrow, notice it like it's already a memory."},
+  {id:"g15",k:"gratitude",t:"There is food in your kitchen you're not even excited about. That's abundance wearing a disguise."},
+  {id:"g16",k:"gratitude",t:"Someone once forgave you for something. Sit with that for one breath."},
+  {id:"g17",k:"gratitude",t:"A stranger once held a door, returned something you lost, or gave you directions. Small kindnesses you've forgotten built your faith in people."},
+  {id:"g18",k:"gratitude",t:"Painkillers, glasses, weather forecasts, anesthesia. You live inside the answered hopes of every generation before you."},
+  {id:"g19",k:"gratitude",t:"Before sleep tonight, replay three specific moments from today. Ordinary ones are fine. Ordinary is the point."},
+  {id:"g20",k:"gratitude",t:"Right now, someone is glad you exist — and would be embarrassed to say so out loud. Believe in them anyway."},
+
+  /* ---------- quotes ---------- */
+  {id:"q01",k:"quote",t:"Tell me, what is it you plan to do with your one wild and precious life?",a:"Mary Oliver"},
+  {id:"q02",k:"quote",t:"Attention is the beginning of devotion.",a:"Mary Oliver"},
+  {id:"q03",k:"quote",t:"How we spend our days is, of course, how we spend our lives.",a:"Annie Dillard"},
+  {id:"q04",k:"quote",t:"It is not that we have a short time to live, but that we waste a lot of it.",a:"Seneca"},
+  {id:"q05",k:"quote",t:"When you arise in the morning, think of what a precious privilege it is to be alive — to breathe, to think, to enjoy, to love.",a:"Marcus Aurelius"},
+  {id:"q06",k:"quote",t:"Dwell on the beauty of life. Watch the stars, and see yourself running with them.",a:"Marcus Aurelius"},
+  {id:"q07",k:"quote",t:"Drink your tea slowly and reverently, as if it is the axis on which the world earth revolves.",a:"Thich Nhat Hanh"},
+  {id:"q08",k:"quote",t:"Smile, breathe and go slowly.",a:"Thich Nhat Hanh"},
+  {id:"q09",k:"quote",t:"The present moment is the only moment available to us, and it is the door to all moments.",a:"Thich Nhat Hanh"},
+  {id:"q10",k:"quote",t:"You can't stop the waves, but you can learn to surf.",a:"Jon Kabat-Zinn"},
+  {id:"q11",k:"quote",t:"Almost everything will work again if you unplug it for a few minutes. Including you.",a:"Anne Lamott"},
+  {id:"q12",k:"quote",t:"I urge you to please notice when you are happy, and exclaim or murmur or think at some point: if this isn't nice, I don't know what is.",a:"Kurt Vonnegut"},
+  {id:"q13",k:"quote",t:"Forever is composed of nows.",a:"Emily Dickinson"},
+  {id:"q14",k:"quote",t:"This is the real secret of life — to be completely engaged with what you are doing in the here and now.",a:"Alan Watts"},
+  {id:"q15",k:"quote",t:"The trouble is, you think you have time.",a:"Jack Kornfield"},
+  {id:"q16",k:"quote",t:"When I was young, I used to admire intelligent people. As I grow older, I admire kind people.",a:"Abraham Joshua Heschel"},
+  {id:"q17",k:"quote",t:"Life moves pretty fast. If you don't stop and look around once in a while, you could miss it.",a:"Ferris Bueller"},
+  {id:"q18",k:"quote",t:"\"What day is it?\" asked Pooh. \"It's today,\" squeaked Piglet. \"My favourite day,\" said Pooh.",a:"A. A. Milne"},
+  {id:"q19",k:"quote",t:"Yesterday I was clever, so I wanted to change the world. Today I am wise, so I am changing myself.",a:"Rumi"},
+  {id:"q20",k:"quote",t:"Nature does not hurry, yet everything is accomplished.",a:"Lao Tzu"},
+  {id:"q21",k:"quote",t:"You must live in the present, launch yourself on every wave, find your eternity in each moment.",a:"Henry David Thoreau"},
+  {id:"q22",k:"quote",t:"The butterfly counts not months but moments, and has time enough.",a:"Rabindranath Tagore"},
+  {id:"q23",k:"quote",t:"To see a World in a Grain of Sand, and a Heaven in a Wild Flower, hold Infinity in the palm of your hand, and Eternity in an hour.",a:"William Blake"},
+  {id:"q24",k:"quote",t:"Be happy in the moment, that's enough. Each moment is all we need, not more.",a:"Mother Teresa"},
+  {id:"q25",k:"quote",t:"Nothing ever goes away until it has taught us what we need to know.",a:"Pema Chödrön"},
+  {id:"q26",k:"quote",t:"Realize deeply that the present moment is all you ever have.",a:"Eckhart Tolle"},
+  {id:"q27",k:"quote",t:"Wherever you go, there you are.",a:"Jon Kabat-Zinn"},
+  {id:"q28",k:"quote",t:"Gratitude turns what we have into enough.",a:"Melody Beattie"},
+
+  /* ---------- light ---------- */
+  {id:"l01",k:"light",t:"My meditation teacher said to live each day like it's my last. So I lay down and refused to answer emails. We've since clarified the instructions."},
+  {id:"l02",k:"light",t:"I tried to be fully present today. Then I got a push notification reminding me to be present. The irony was also present."},
+  {id:"l03",k:"light",t:"Meditation update: sat still for ten minutes. Thought about lunch for nine of them. My teacher says that still counts as practice. Lunch was excellent. Ate it mindfully-ish."},
+  {id:"l04",k:"light",t:"A monk walks up to a hot dog stand and says, \"Make me one with everything.\" He pays, then asks for his change. The vendor smiles: \"Change must come from within.\""},
+  {id:"l05",k:"light",t:"I told my brain we were going to relax now. My brain said \"great idea\" and presented a slideshow of everything embarrassing I said in 2013."},
+  {id:"l06",k:"light",t:"The instructions said \"empty your mind.\" Years of practice later, someone asked what I was thinking, I said \"nothing,\" and for the first time in my life it was true."},
+  {id:"l07",k:"light",t:"My toddler is my mindfulness teacher. Nobody in the history of the world has examined a stick with more presence."},
+  {id:"l08",k:"light",t:"Breathing exercise: in for four, hold for seven, out for eight. Or as my dog calls it: sniffing one (1) interesting leaf."},
+  {id:"l09",k:"light",t:"\"Wherever you go, there you are.\" Unfortunately this also applies to walking into the kitchen and forgetting why."},
+  {id:"l10",k:"light",t:"I've taken up mindful walking. It's like regular walking, except when I trip, I'm fully present for it."},
+  {id:"l11",k:"light",t:"Gratitude jar update: it's mostly receipts, because I kept repurposing the note paper. But honestly? Grateful for the receipts too. We had snacks."},
+  {id:"l12",k:"light",t:"Tried a body-scan meditation and fell asleep somewhere around the knees. My knees are apparently very restful. Ten out of ten, would nap again."},
+  {id:"l13",k:"light",t:"My meditation app sent me a notification during my meditation. We're all just doing our best out here."},
+  {id:"l14",k:"light",t:"Cat wisdom: locate a warm rectangle of sunlight. Sit in it. There are no further steps."},
+  {id:"l15",k:"light",t:"Inner peace is knowing the laundry is never truly finished — and folding it anyway. Or not folding it. Both are fine. The laundry doesn't judge you. Be like the laundry."},
+  {id:"l16",k:"light",t:"Every time I sit down to meditate, my brain treats it as an official Q&A session for questions submitted in 2009."},
+  {id:"l17",k:"light",t:"Zen level unlocked: watched my tea steep for three whole minutes without checking my phone. The tea was fine. I was fine. Everything was fine. Honestly, suspicious."},
+  {id:"l18",k:"light",t:"I asked a monk how he stays so calm. He said, \"I don't finish my to-do list either. I just stopped calling that failure.\""},
+
+  /* ---------- practices ---------- */
+  {id:"p01",k:"practice",t:"Right now: drop your shoulders, unclench your jaw, and take one slow breath out. A longer exhale tells your nervous system the coast is clear. That's it. That's the practice."},
+  {id:"p02",k:"practice",t:"Come back to now: name 5 things you can see, 4 you can hear, 3 you can touch, 2 you can smell, 1 you can taste. Welcome back."},
+  {id:"p03",k:"practice",t:"Next time you wash your hands, feel the water temperature the whole time. A twenty-second vacation, available several times a day."},
+  {id:"p04",k:"practice",t:"Put your hand on your chest and feel five heartbeats. Someone in there has been working for you nonstop, for free, your entire life."},
+  {id:"p05",k:"practice",t:"Text someone \"thinking of you\" — no reason, no question, nothing needed back. Watch what happens."},
+  {id:"p06",k:"practice",t:"At your next meal: give the first bite your full attention. Taste it like a food critic who is also deeply grateful. One bite. Then eat normally."},
+  {id:"p07",k:"practice",t:"Doorway rule: every time you walk through a doorway today, take one conscious breath. Every door becomes a tiny bell of mindfulness."},
+  {id:"p08",k:"practice",t:"Look at the sky for thirty seconds today. Not for a photo. Just attendance."},
+  {id:"p09",k:"practice",t:"Do one thing today at your kid's pace, your partner's pace, or your dog's pace instead of yours. Slowness is a love language."},
+  {id:"p10",k:"practice",t:"Before opening the next app, take one breath first. You'll still open it — but you'll open it on purpose."},
+  {id:"p11",k:"practice",t:"The twenty-second hug: hug someone you love until it feels slightly too long. Then hold for two more seconds. That's when it starts working."},
+  {id:"p12",k:"practice",t:"Pick one chore today — dishes, teeth, kettle — and do it like it's the only thing in the universe. Chores are meditations wearing overalls."},
+  {id:"p13",k:"practice",t:"Write one sentence about today before bed. In a year, you'll own 365 moments that would otherwise have evaporated."},
+  {id:"p14",k:"practice",t:"Step outside tonight and find the moon or a single star. Humans have been doing exactly this — feeling exactly this small and this lucky — for a hundred thousand years."},
+  {id:"p15",k:"practice",t:"Eat one meal today with your phone in another room. Notice how long a meal actually is."},
+  {id:"p16",k:"practice",t:"When someone talks to you today, put down what's in your hands and turn your whole body toward them. Ten seconds of full attention beats an hour of \"uh-huh.\""},
+  {id:"p17",k:"practice",t:"Box breathing: in for 4, hold for 4, out for 4, hold for 4. Four rounds. Trusted by navy divers and kindergarten teachers alike."},
+  {id:"p18",k:"practice",t:"Say thank you to someone today and add the word \"because.\" \"Thanks\" bounces off. \"Thanks, because you…\" lands."},
+  {id:"p19",k:"practice",t:"Finger-trace breathing: trace up each finger of one hand breathing in, down each one breathing out. Free, invisible, and it works in meetings."},
+  {id:"p20",k:"practice",t:"Set a \"sunset alarm\" for ten minutes before sunset one day this week. When it rings, go watch. The show runs daily. You've had a lifetime ticket all along."}
+];
+
+/* breathing exercises — special interactive cards */
+var BREATHS = [
+  {id:"b01",k:"breathe",title:"One calm minute",phases:[["Breathe in",4000],["Breathe out",6000]]},
+  {id:"b02",k:"breathe",title:"Box breathing",phases:[["Breathe in",4000],["Hold",4000],["Breathe out",4000],["Hold",4000]]},
+  {id:"b03",k:"breathe",title:"4·7·8 to unwind",phases:[["Breathe in",4000],["Hold",7000],["Breathe out",8000]]}
+];
+
+var KINDMETA = {
+  insight:  {label:"Insight",   color:"#ffb07c"},
+  gratitude:{label:"Gratitude", color:"#7ce0b8"},
+  quote:    {label:"Quote",     color:"#9db8ff"},
+  light:    {label:"A little lightness", color:"#ffd97c"},
+  practice: {label:"Try this",  color:"#e79df0"},
+  breathe:  {label:"Breathe",   color:"#8fd8ff"}
+};
+
+/* ============================================================
+   GENERATIVE ART — deterministic per card id
+   ============================================================ */
+function hashStr(s){ var h=2166136261; for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function mulberry(seed){ return function(){ seed|=0; seed=(seed+0x6D2B79F5)|0; var t=Math.imul(seed^(seed>>>15),1|seed); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; }; }
+
+var PALETTES = [
+  {top:"#2b1d4f",bot:"#8a4a6d",acc:"#ffb07c",dark:"#241a40"},   /* dusk rose   */
+  {top:"#0f2547",bot:"#3e6b8f",acc:"#ffd9a0",dark:"#122036"},   /* sea morning */
+  {top:"#1a1033",bot:"#3b2a63",acc:"#e8e3ff",dark:"#150d29"},   /* deep night  */
+  {top:"#173a3a",bot:"#3f7d6a",acc:"#ffe9b8",dark:"#122e2c"},   /* forest      */
+  {top:"#3d2440",bot:"#a05a63",acc:"#ffcf9c",dark:"#2c1b30"},   /* ember dusk  */
+  {top:"#122c4f",bot:"#2f5a7d",acc:"#bfe3ff",dark:"#0e2340"},   /* cool blue   */
+  {top:"#33234f",bot:"#7a5aa0",acc:"#ffd6e8",dark:"#251a3a"},   /* lavender    */
+  {top:"#0d2233",bot:"#1f4d5c",acc:"#a0f0d8",dark:"#0a1b29"}    /* teal night  */
+];
+
+function artSVG(id){
+  var rnd = mulberry(hashStr(id));
+  var p = PALETTES[Math.floor(rnd()*PALETTES.length)];
+  var scene = Math.floor(rnd()*5); /* 0 sun+mountains, 1 moon+stars, 2 waves, 3 hills+tree, 4 stars+meteor */
+  var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 160" preserveAspectRatio="xMidYMid slice">';
+  s += '<defs><linearGradient id="g'+id+'" x1="0" y1="0" x2="0" y2="1">'
+     + '<stop offset="0" stop-color="'+p.top+'"/><stop offset="1" stop-color="'+p.bot+'"/></linearGradient></defs>';
+  s += '<rect width="100" height="160" fill="url(#g'+id+')"/>';
+  var i, cx, cy, r;
+  if(scene===0){
+    cx = 30+rnd()*40; cy = 45+rnd()*25; r = 12+rnd()*8;
+    s += '<circle cx="'+cx+'" cy="'+cy+'" r="'+(r*1.9)+'" fill="'+p.acc+'" opacity="0.14"/>';
+    s += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+p.acc+'" opacity="0.9"/>';
+    s += '<path d="M-5 160 L'+(18+rnd()*10)+' '+(108+rnd()*10)+' L'+(45+rnd()*8)+' 140 L105 160 Z" fill="'+p.dark+'" opacity="0.85"/>';
+    s += '<path d="M30 160 L'+(60+rnd()*14)+' '+(118+rnd()*10)+' L105 155 L105 160 Z" fill="'+p.dark+'" opacity="0.6"/>';
+  } else if(scene===1){
+    cx = 55+rnd()*25; cy = 34+rnd()*20; r = 9+rnd()*5;
+    s += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+p.acc+'" opacity="0.95"/>';
+    s += '<circle cx="'+(cx-r*0.45)+'" cy="'+(cy-r*0.18)+'" r="'+(r*0.82)+'" fill="'+p.top+'"/>';
+    for(i=0;i<16;i++){ s += '<circle cx="'+(rnd()*100)+'" cy="'+(rnd()*110)+'" r="'+(0.35+rnd()*0.6)+'" fill="#fff" opacity="'+(0.35+rnd()*0.5)+'"/>'; }
+    s += '<path d="M-5 160 Q25 '+(138+rnd()*8)+' 55 150 T105 145 L105 160 Z" fill="'+p.dark+'" opacity="0.8"/>';
+  } else if(scene===2){
+    cy = 30+rnd()*22;
+    s += '<circle cx="'+(30+rnd()*40)+'" cy="'+cy+'" r="'+(9+rnd()*6)+'" fill="'+p.acc+'" opacity="0.85"/>';
+    for(i=0;i<4;i++){
+      var y = 108+i*13+rnd()*4;
+      s += '<path d="M-5 '+y+' Q20 '+(y-7)+' 45 '+y+' T95 '+y+' T145 '+y+' L145 165 L-5 165 Z" fill="'+p.dark+'" opacity="'+(0.28+i*0.17)+'"/>';
+    }
+  } else if(scene===3){
+    s += '<circle cx="'+(20+rnd()*60)+'" cy="'+(36+rnd()*18)+'" r="'+(8+rnd()*7)+'" fill="'+p.acc+'" opacity="0.8"/>';
+    s += '<ellipse cx="'+(20+rnd()*20)+'" cy="165" rx="70" ry="'+(38+rnd()*10)+'" fill="'+p.dark+'" opacity="0.55"/>';
+    s += '<ellipse cx="'+(75+rnd()*20)+'" cy="172" rx="72" ry="'+(42+rnd()*10)+'" fill="'+p.dark+'" opacity="0.85"/>';
+    cx = 25+rnd()*50;
+    s += '<line x1="'+cx+'" y1="138" x2="'+cx+'" y2="122" stroke="'+p.dark+'" stroke-width="1.6"/>';
+    s += '<circle cx="'+cx+'" cy="117" r="7" fill="'+p.acc+'" opacity="0.55"/>';
+  } else {
+    for(i=0;i<26;i++){ s += '<circle cx="'+(rnd()*100)+'" cy="'+(rnd()*150)+'" r="'+(0.3+rnd()*0.7)+'" fill="#fff" opacity="'+(0.3+rnd()*0.55)+'"/>'; }
+    var mx = 15+rnd()*40, my = 25+rnd()*30;
+    s += '<line x1="'+mx+'" y1="'+my+'" x2="'+(mx+16)+'" y2="'+(my+9)+'" stroke="'+p.acc+'" stroke-width="0.9" opacity="0.85" stroke-linecap="round"/>';
+    s += '<circle cx="'+(mx+16)+'" cy="'+(my+9)+'" r="1.4" fill="'+p.acc+'"/>';
+    s += '<path d="M-5 160 L'+(30+rnd()*15)+' '+(122+rnd()*12)+' L'+(68+rnd()*10)+' 148 L105 138 L105 160 Z" fill="'+p.dark+'" opacity="0.85"/>';
+  }
+  s += '</svg>';
+  return s;
+}
+
+/* ============================================================
+   INDEXEDDB — hearts live here
+   ============================================================ */
+var db = null;
+function openDB(){
+  return new Promise(function(resolve, reject){
+    var req = indexedDB.open("stillscroll", 1);
+    req.onupgradeneeded = function(){ req.result.createObjectStore("hearts", {keyPath:"id"}); };
+    req.onsuccess = function(){ resolve(req.result); };
+    req.onerror = function(){ reject(req.error); };
+  });
+}
+function idb(mode, fn){
+  return new Promise(function(resolve, reject){
+    var tx = db.transaction("hearts", mode);
+    var out = fn(tx.objectStore("hearts"));
+    tx.oncomplete = function(){ resolve(out && out.result !== undefined ? out.result : undefined); };
+    tx.onerror = function(){ reject(tx.error); };
+  });
+}
+var hearts = {}; /* id -> timestamp, in-memory mirror */
+
+/* ============================================================
+   STATE + HELPERS
+   ============================================================ */
+var feedEl = document.getElementById("feed");
+var heartedEl = document.getElementById("hearted");
+var order = [];       /* shuffled content for this session */
+var byId = {};
+CONTENT.forEach(function(c){ byId[c.id]=c; });
+BREATHS.forEach(function(b){ byId[b.id]=b; });
+
+function shuffle(arr){
+  var a = arr.slice();
+  for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
+function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+var toastTimer = null;
+function toast(msg, actionLabel, actionFn){
+  var t = document.getElementById("toast");
+  document.getElementById("toastMsg").textContent = msg;
+  var btn = document.getElementById("toastAction");
+  if(actionLabel){
+    btn.textContent = actionLabel; btn.style.display = "";
+    btn.onclick = function(){ hideToast(); actionFn(); };
+  } else { btn.style.display = "none"; btn.onclick = null; }
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, actionLabel ? 5000 : 2200);
+}
+function hideToast(){ document.getElementById("toast").classList.remove("show"); }
+
+var HEART_PATH = 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z';
+var SHARE_PATH = '<path d="M12 3v13"/><path d="M8 7l4-4 4 4"/><rect x="5" y="11" width="14" height="10" rx="2"/>';
+
+/* ============================================================
+   FEED RENDERING
+   ============================================================ */
+function buildFeed(){
+  var items = shuffle(CONTENT);
+  var breaths = shuffle(BREATHS);
+  /* tuck a breathing card in every ~18 items */
+  var merged = [];
+  var bi = 0;
+  for(var i=0;i<items.length;i++){
+    merged.push(items[i]);
+    if((i+1)%18===0 && bi<breaths.length){ merged.push(breaths[bi++]); }
+  }
+  order = merged;
+  feedEl.innerHTML = "";
+  stopBreath();
+  for(var j=0;j<order.length;j++){ feedEl.appendChild(makeCard(order[j], j===0)); }
+  feedEl.appendChild(makeEndCard());
+  feedEl.scrollTop = 0;
+}
+
+function makeCard(item, isFirst){
+  var card = document.createElement("article");
+  card.className = "card";
+  card.dataset.id = item.id;
+  var meta = KINDMETA[item.k];
+
+  var art = document.createElement("div");
+  art.className = "art";
+  art.innerHTML = artSVG(item.id);
+  card.appendChild(art);
+
+  var scrim = document.createElement("div");
+  scrim.className = "scrim";
+  card.appendChild(scrim);
+
+  var content = document.createElement("div");
+  content.className = "content";
+
+  if(item.k === "breathe"){
+    content.innerHTML =
+      '<span class="kind" style="background:rgba(143,216,255,.25)">'+meta.label+'</span>' +
+      '<div class="breathwrap">' +
+        '<div class="cardtext" style="text-align:center">'+esc(item.title)+'</div>' +
+        '<div class="bcircle-outer"><div class="bring"></div><div class="bcircle"></div></div>' +
+        '<div class="bphase">Ready when you are</div>' +
+        '<button class="bstart">Begin</button>' +
+      '</div>';
+    card.appendChild(content);
+    var startBtn = content.querySelector(".bstart");
+    startBtn.addEventListener("click", function(){
+      if(card.dataset.breathing === "1"){ stopBreath(); }
+      else { startBreath(card, item); }
+    });
+  } else {
+    var len = item.t.length;
+    var sizeClass = len > 240 ? " xlong" : (len > 130 ? " long" : "");
+    content.innerHTML =
+      '<span class="kind">'+meta.label+'</span>' +
+      '<div class="cardtext'+sizeClass+'">'+esc(item.t)+'</div>' +
+      (item.a ? '<div class="author">— '+esc(item.a)+'</div>' : '');
+    card.appendChild(content);
+
+    var rail = document.createElement("div");
+    rail.className = "rail";
+    var hearted = !!hearts[item.id];
+    rail.innerHTML =
+      '<button class="railbtn heartbtn'+(hearted?" hearted":"")+'" aria-label="Heart this">' +
+        '<svg viewBox="0 0 24 24"><path d="'+HEART_PATH+'"/></svg></button>' +
+      '<button class="railbtn sharebtn" aria-label="Share">' +
+        '<svg viewBox="0 0 24 24">'+SHARE_PATH+'</svg></button>';
+    card.appendChild(rail);
+
+    rail.querySelector(".heartbtn").addEventListener("click", function(){ toggleHeart(item, card); });
+    rail.querySelector(".sharebtn").addEventListener("click", function(){ shareItem(item); });
+
+    /* double-tap to heart */
+    var lastTap = 0;
+    card.addEventListener("pointerup", function(e){
+      if(e.target.closest(".railbtn")) return;
+      var now = Date.now();
+      if(now - lastTap < 320){
+        lastTap = 0;
+        showBigHeart(card);
+        if(!hearts[item.id]) toggleHeart(item, card);
+      } else { lastTap = now; }
+    });
+  }
+
+  if(isFirst){
+    var hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = "Swipe up · double-tap to ♥";
+    card.appendChild(hint);
+  }
+  return card;
+}
+
+function makeEndCard(){
+  var card = document.createElement("article");
+  card.className = "card";
+  card.innerHTML =
+    '<div class="art">'+artSVG("end-"+Math.random())+'</div>' +
+    '<div class="scrim"></div>' +
+    '<div class="content" style="text-align:center; padding-right:24px">' +
+      '<div class="cardtext">That’s everything for now.<br>The rest of the moment is outside.</div>' +
+      '<button class="bstart" style="margin-top:28px" id="endShuffle">Shuffle again</button>' +
+    '</div>';
+  card.querySelector("#endShuffle").addEventListener("click", function(){
+    buildFeed();
+    toast("Fresh shuffle ✨");
+  });
+  return card;
+}
+
+function showBigHeart(card){
+  var el = document.createElement("div");
+  el.className = "bigheart";
+  el.innerHTML = '<svg viewBox="0 0 24 24"><path d="'+HEART_PATH+'"/></svg>';
+  card.appendChild(el);
+  setTimeout(function(){ el.remove(); }, 850);
+}
+
+/* ============================================================
+   HEARTS
+   ============================================================ */
+function toggleHeart(item, card){
+  var btn = card ? card.querySelector(".heartbtn") : null;
+  if(hearts[item.id]){
+    delete hearts[item.id];
+    idb("readwrite", function(st){ return st.delete(item.id); });
+    if(btn) btn.classList.remove("hearted");
+    renderHearted();
+    toast("Removed from Hearted", "Undo", function(){
+      hearts[item.id] = Date.now();
+      idb("readwrite", function(st){ return st.put({id:item.id, at:hearts[item.id]}); });
+      if(btn) btn.classList.add("hearted");
+      renderHearted();
+    });
+  } else {
+    hearts[item.id] = Date.now();
+    idb("readwrite", function(st){ return st.put({id:item.id, at:hearts[item.id]}); });
+    if(btn){ btn.classList.remove("hearted"); void btn.offsetWidth; btn.classList.add("hearted"); }
+    renderHearted();
+  }
+}
+
+function renderHearted(){
+  var ids = Object.keys(hearts).sort(function(a,b){ return hearts[b]-hearts[a]; });
+  var html = '<h2>Hearted</h2><div class="sub">' +
+    (ids.length ? ids.length + (ids.length===1 ? " moment you wanted to keep" : " moments you wanted to keep")
+                : "Things you heart live here, on this device only") + '</div>';
+  if(!ids.length){
+    html += '<div class="empty"><div class="big">🤍</div><p>Nothing hearted yet.<br>Double-tap anything in the feed that lands,<br>and it’ll wait for you here.</p></div>';
+    heartedEl.innerHTML = html;
+    return;
+  }
+  heartedEl.innerHTML = html;
+  ids.forEach(function(id){
+    var item = byId[id];
+    if(!item) return;
+    var meta = KINDMETA[item.k];
+    var el = document.createElement("div");
+    el.className = "hcard";
+    el.style.setProperty("--kc", meta.color);
+    el.innerHTML =
+      '<div class="htext">'+esc(item.t || item.title)+'</div>' +
+      (item.a ? '<div class="hauthor">— '+esc(item.a)+'</div>' : '') +
+      '<div class="hrow"><span class="hkind">'+meta.label+'</span>' +
+      '<div class="hbtns">' +
+        '<button class="hshare" aria-label="Share"><svg viewBox="0 0 24 24">'+SHARE_PATH+'</svg></button>' +
+        '<button class="hremove" aria-label="Remove"><svg viewBox="0 0 24 24" style="fill:#ff5f7e;stroke:#ff5f7e"><path d="'+HEART_PATH+'"/></svg></button>' +
+      '</div></div>';
+    el.querySelector(".hshare").addEventListener("click", function(){ shareItem(item); });
+    el.querySelector(".hremove").addEventListener("click", function(){
+      toggleHeart(item, document.querySelector('.card[data-id="'+id+'"]'));
+    });
+    heartedEl.appendChild(el);
+  });
+}
+
+/* ============================================================
+   SHARE
+   ============================================================ */
+function shareItem(item){
+  var text = (item.t || item.title) + (item.a ? " — " + item.a : "");
+  if(navigator.share){
+    navigator.share({text: text + "\n\n(from Still Scroll)"}).catch(function(){});
+  } else if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ toast("Copied to clipboard"); }, function(){ toast("Couldn't copy, sorry"); });
+  } else {
+    toast("Sharing isn't supported here");
+  }
+}
+
+/* ============================================================
+   BREATHING
+   ============================================================ */
+var breathTimer = null;
+var breathCard = null;
+function startBreath(card, item){
+  stopBreath();
+  breathCard = card;
+  card.dataset.breathing = "1";
+  card.querySelector(".bstart").textContent = "Stop";
+  var circle = card.querySelector(".bcircle");
+  var phaseEl = card.querySelector(".bphase");
+  var pi = 0;
+  function step(){
+    var phase = item.phases[pi % item.phases.length];
+    phaseEl.textContent = phase[0];
+    var grow = phase[0].indexOf("in") >= 0;
+    var hold = phase[0] === "Hold";
+    if(!hold){
+      circle.style.transition = "transform " + (phase[1]/1000) + "s ease-in-out";
+      circle.style.transform = grow ? "scale(1.55)" : "scale(0.65)";
+    }
+    pi++;
+    breathTimer = setTimeout(step, phase[1]);
+  }
+  step();
+}
+function stopBreath(){
+  clearTimeout(breathTimer);
+  breathTimer = null;
+  if(breathCard){
+    breathCard.dataset.breathing = "";
+    var b = breathCard.querySelector(".bstart");
+    var p = breathCard.querySelector(".bphase");
+    var c = breathCard.querySelector(".bcircle");
+    if(b) b.textContent = "Begin";
+    if(p) p.textContent = "Ready when you are";
+    if(c){ c.style.transition = "transform .6s ease"; c.style.transform = "scale(0.65)"; }
+    breathCard = null;
+  }
+}
+/* auto-stop breathing when its card scrolls away */
+var scrollStopTimer = null;
+feedEl.addEventListener("scroll", function(){
+  if(!breathCard) return;
+  clearTimeout(scrollStopTimer);
+  scrollStopTimer = setTimeout(function(){
+    if(!breathCard) return;
+    var r = breathCard.getBoundingClientRect();
+    if(r.bottom < 60 || r.top > window.innerHeight - 60) stopBreath();
+  }, 150);
+});
+
+/* ============================================================
+   TABS
+   ============================================================ */
+var tabFeed = document.getElementById("tabFeed");
+var tabHearted = document.getElementById("tabHearted");
+function showTab(which){
+  var feed = which === "feed";
+  heartedEl.classList.toggle("show", !feed);
+  tabFeed.classList.toggle("active", feed);
+  tabHearted.classList.toggle("active", !feed);
+  document.getElementById("shuffleBtn").style.display = feed ? "" : "none";
+  if(!feed) renderHearted();
+}
+tabFeed.addEventListener("click", function(){ showTab("feed"); });
+tabHearted.addEventListener("click", function(){ showTab("hearted"); });
+document.getElementById("shuffleBtn").addEventListener("click", function(){
+  buildFeed();
+  toast("Fresh shuffle ✨");
+});
+
+/* ============================================================
+   INSTALL
+   ============================================================ */
+var deferredPrompt = null;
+var installBtn = document.getElementById("installBtn");
+var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+            (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+var isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+window.addEventListener("beforeinstallprompt", function(e){
+  e.preventDefault();
+  deferredPrompt = e;
+  if(!isStandalone) installBtn.style.display = "";
+});
+if(isIOS && !isStandalone) installBtn.style.display = "";
+
+installBtn.addEventListener("click", function(){
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function(choice){
+      if(choice.outcome === "accepted"){ installBtn.style.display = "none"; toast("Installing…"); }
+      deferredPrompt = null;
+    });
+  } else {
+    document.getElementById("modal").classList.add("show");
+  }
+});
+document.getElementById("modalClose").addEventListener("click", function(){
+  document.getElementById("modal").classList.remove("show");
+});
+document.getElementById("modal").addEventListener("click", function(e){
+  if(e.target === this) this.classList.remove("show");
+});
+window.addEventListener("appinstalled", function(){
+  installBtn.style.display = "none";
+  toast("Installed — see you on the home screen");
+});
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+openDB().then(function(d){
+  db = d;
+  return idb("readonly", function(st){ return st.getAll(); });
+}).then(function(rows){
+  (rows || []).forEach(function(r){ hearts[r.id] = r.at; });
+}).catch(function(){ /* hearts unavailable; feed still works */ })
+.then(function(){ buildFeed(); });
+
+if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(function(){}); }
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("./sw.js").catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
